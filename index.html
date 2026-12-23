@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BP Tab Sistemi</title>
+<style>
+body{font-family:sans-serif;max-width:800px;margin:auto;padding:12px;background:#f4f6fa;color:#1c2333}
+button{padding:10px 12px;margin:3px;border:0;border-radius:8px;background:#dde3ef;font-size:15px}
+button.a{background:#1f3a78;color:#fff}
+textarea{width:100%;height:150px;box-sizing:border-box;font-size:15px}
+input{width:56px;padding:8px;font-size:15px}
+.k{background:#fff;border-radius:10px;padding:12px;margin:10px 0;overflow-x:auto}
+table{border-collapse:collapse;width:100%}
+td,th{padding:7px;border-bottom:1px solid #ddd;text-align:left}
+small{color:#5a6478}
+</style>
+</head>
+<body>
+<h2>BP Tab Sistemi</h2>
+<div id="nav"></div>
+<div id="ana"></div>
+<script>
+// 1) VERİ
+const KEY='bp-tab-v1', POS=['HA','MA','HK','MK'];
+let S=yukle(), sekme='kayit', secili=S.rounds.length-1;
+function yukle(){
+  try{const d=JSON.parse(localStorage.getItem(KEY)); if(d&&d.teams&&d.rounds) return d;}catch(e){}
+  return {teams:[],juds:[],rounds:[]};
+}
+const kaydet=()=>localStorage.setItem(KEY,JSON.stringify(S));
+const $=id=>document.getElementById(id);
+const h=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const bitti=r=>r.rooms.every(o=>o.sc);
+function karistir(a){
+  a=[...a];
+  for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}
+  return a;
+}
+
+// 2) PUANLAMA: 3-2-1-0
+function istatistik(){
+  const st=S.teams.map((t,i)=>({i,p:0,sp:0,bir:0,pos:[0,0,0,0],up:0,kon:[0,0]}));
+  for(const r of S.rounds) for(const o of r.rooms){
+    const top=o.sc?o.sc.map(x=>x[0]+x[1]):null;
+    o.t.forEach((t,k)=>{
+      const x=st[t];
+      x.pos[k]++;
+      if(o.up.includes(t)) x.up++;
+      if(!top) return;
+      const puan=top.filter(v=>v<top[k]).length;
+      x.p+=puan; x.sp+=top[k]; if(puan===3) x.bir++;
+      x.kon[0]+=o.sc[k][0]; x.kon[1]+=o.sc[k][1];
+    });
+  }
+  return st;
+}
+const sirali=()=>istatistik().sort((a,b)=>b.p-a.p||b.sp-a.sp||b.bir-a.bir);
+
+// 3) MACAR ALGORİTMASI: en düşük maliyetli yerleştirme
+function macar(a){
+  const n=a.length,m=a[0].length,u=Array(n+1).fill(0),v=Array(m+1).fill(0),p=Array(m+1).fill(0),w=Array(m+1).fill(0);
+  for(let i=1;i<=n;i++){
+    p[0]=i; let j0=0;
+    const mn=Array(m+1).fill(Infinity),us=Array(m+1).fill(false);
+    do{
+      us[j0]=true; const i0=p[j0]; let d=Infinity,j1=0;
+      for(let j=1;j<=m;j++) if(!us[j]){
+        const c=a[i0-1][j-1]-u[i0]-v[j];
+        if(c<mn[j]){mn[j]=c;w[j]=j0;}
+        if(mn[j]<d){d=mn[j];j1=j;}
+      }
+      for(let j=0;j<=m;j++){ if(us[j]){u[p[j]]+=d;v[j]-=d;} else mn[j]-=d; }
+      j0=j1;
+    }while(p[j0]);
+    do{const j1=w[j0];p[j0]=p[j1];j0=j1;}while(j0);
+  }
+  const r=Array(n);
+  for(let j=1;j<=m;j++) if(p[j]) r[p[j]-1]=j-1;
+  return r;
+}
+
+// 4) KURA: puan grubu + pull-up + pozisyon dengesi + jüri
+function kura(){
+  const st=istatistik(),n=st.length,so=[...st].sort((a,b)=>b.p-a.p),yer=[];
+  for(let i=0;i<n;){
+    const lv=so[i].p; let j=i;
+    while(j<n&&so[j].p===lv) j++;
+    while((j-i)%4) j++;
+    const ok=new Set(so.slice(i,j).map(x=>x.p));
+    for(let r=i;r<j;r+=4) for(let k=0;k<4;k++) yer.push({oda:r/4,k,lv,ok});
+    i=j;
+  }
+  const T=karistir(st),Y=karistir(yer);
+  const mal=T.map(x=>Y.map(s=>s.ok.has(x.p)
+    ?Math.pow(x.pos[s.k]-Math.min(...x.pos),4)+(x.p<s.lv?x.up*1e5:0):1e9));
+  const at=macar(mal),odalar=[];
+  for(let i=0;i<n/4;i++) odalar.push({t:[0,0,0,0],up:[],j:[],sc:null});
+  T.forEach((x,q)=>{
+    const s=Y[at[q]];
+    odalar[s.oda].t[s.k]=x.i;
+    if(x.p<s.lv) odalar[s.oda].up.push(x.i);
+  });
+  const kk=s=>s.trim().toLocaleLowerCase('tr');
+  const cakisma=(j,o)=>j.k&&o.t.some(t=>kk(S.teams[t].k)===kk(j.k));
+  const J=S.juds,dolu=new Set();
+  const jm=odalar.map(o=>[...J.map((j,q)=>(cakisma(j,o)?1e6:0)+q),...odalar.map(()=>1e5)]);
+  macar(jm).forEach((q,r)=>{if(q<J.length){odalar[r].j.push(q);dolu.add(q);}});
+  J.forEach((j,q)=>{
+    if(dolu.has(q)) return;
+    const o=odalar.filter(x=>!cakisma(j,x)).sort((a,b)=>a.j.length-b.j.length)[0];
+    if(o) o.j.push(q);
+  });
+  return odalar;
+}
+
+// 5) İŞLEMLER
+function kayitKaydet(){
+  if(S.rounds.length) return alert('Turlar başladıktan sonra kayıt değiştirilemez.');
+  const oku=id=>$(id).value.split('\n').map(x=>x.split(';').map(y=>y.trim())).filter(x=>x[0]);
+  const t=oku('tk');
+  if(new Set(t.map(x=>x[0])).size!==t.length) return alert('Aynı adda iki takım var.');
+  S.teams=t.map(x=>({n:x[0],k:x[1]||'',s:[x[2]||'1. konuşmacı',x[3]||'2. konuşmacı']}));
+  S.juds=oku('jr').map(x=>({n:x[0],k:x[1]||''}));
+  kaydet(); alert(S.teams.length+' takım, '+S.juds.length+' jüri kaydedildi.'); ciz();
+}
+function yeniTur(){
+  const n=S.teams.length;
+  if(n<4||n%4) return alert('Takım sayısı 4\'ün katı olmalıdır. Gerekirse yedek takım ekleyiniz.');
+  if(S.rounds.some(r=>!bitti(r))) return alert('Önce mevcut turun sonuçlarını giriniz.');
+  S.rounds.push({rooms:kura()});
+  secili=S.rounds.length-1; kaydet(); ciz();
+}
+function turSil(){
+  if(!S.rounds.length||!confirm('Son tur ve sonuçları silinsin mi?')) return;
+  S.rounds.pop(); secili=S.rounds.length-1; kaydet(); ciz();
+}
+function sonucKaydet(){
+  const yeni=[],od=S.rounds[secili].rooms;
+  for(let r=0;r<od.length;r++){
+    const ham=[0,1,2,3].map(k=>[0,1].map(i=>$('p'+r+'_'+k+'_'+i).value.trim()));
+    const duz=ham.flat();
+    if(duz.every(x=>x==='')){yeni.push(null);continue;}
+    const sc=ham.map(x=>x.map(Number));
+    if(duz.some(x=>x==='')||sc.flat().some(x=>!Number.isInteger(x)||x<50||x>100))
+      return alert('Salon '+(r+1)+': 8 puan da 50-100 arası tam sayı olmalıdır.');
+    if(new Set(sc.map(x=>x[0]+x[1])).size<4)
+      return alert('Salon '+(r+1)+': İki takımın toplam puanı eşit olamaz.');
+    yeni.push(sc);
+  }
+  od.forEach((o,r)=>o.sc=yeni[r]);
+  kaydet(); alert('Sonuçlar kaydedildi.'); ciz();
+}
+const juriYaz=o=>o.j.length?o.j.map((q,i)=>S.juds[q].n+(i?'':' (başkan)')).join(', '):'ATANMADI';
+function kopyala(t){
+  if(navigator.clipboard) navigator.clipboard.writeText(t).then(()=>alert('Kopyalandı.')).catch(()=>prompt('Kopyalayınız:',t));
+  else prompt('Kopyalayınız:',t);
+}
+function kuraKopyala(){
+  kopyala('TUR '+(secili+1)+'\n'+S.rounds[secili].rooms.map((o,r)=>'\nSalon '+(r+1)+'\n'+
+    o.t.map((t,k)=>POS[k]+': '+S.teams[t].n).join('\n')+'\nJüri: '+juriYaz(o)).join('\n'));
+}
+function geriYukle(){
+  try{
+    const d=JSON.parse($('yd').value);
+    if(!Array.isArray(d.teams)||!Array.isArray(d.juds)||!Array.isArray(d.rounds)) throw 0;
+    if(!confirm('Mevcut veriler değiştirilsin mi?')) return;
+    S=d; secili=S.rounds.length-1; kaydet(); ciz();
+  }catch(e){alert('Yedek metni geçersiz.');}
+}
+function sifirla(){
+  if(!confirm('Tüm veriler silinsin mi?')) return;
+  S={teams:[],juds:[],rounds:[]}; secili=-1; kaydet(); ciz();
+}
+
+// 6) EKRANLAR
+const EKRAN={
+  kayit(){
+    const t=S.teams.map(x=>[x.n,x.k,...x.s].join('; ')).join('\n');
+    const j=S.juds.map(x=>[x.n,x.k].join('; ')).join('\n');
+    return `<div class="k"><b>Takımlar</b><br><small>Her satır: Takım; Kurum; 1. konuşmacı; 2. konuşmacı</small>
+      <textarea id="tk">${h(t)}</textarea></div>
+      <div class="k"><b>Jüriler</b><br><small>Her satır: Ad; Kurum (en deneyimli en üstte)</small>
+      <textarea id="jr">${h(j)}</textarea></div>
+      <button class="a" onclick="kayitKaydet()">Kaydet</button>`;
+  },
+  turlar(){
+    let s=S.rounds.map((r,i)=>`<button class="${i===secili?'a':''}" onclick="secili=${i};ciz()">Tur ${i+1}</button>`).join('');
+    s+=`<button onclick="yeniTur()">+ Yeni tur</button><button onclick="turSil()">Son turu sil</button>`;
+    if(secili<0) return s;
+    s+=S.rounds[secili].rooms.map((o,r)=>`<div class="k"><b>Salon ${r+1}</b><br><small>Jüri: ${h(juriYaz(o))}</small><table>`+
+      o.t.map((t,k)=>`<tr><td>${POS[k]}</td><td>${h(S.teams[t].n)}${o.up.includes(t)?' ↑':''}<br><small>${h(S.teams[t].s.join(' / '))}</small></td><td>`+
+        [0,1].map(i=>`<input type="number" id="p${r}_${k}_${i}" value="${o.sc?o.sc[k][i]:''}">`).join(' ')+`</td></tr>`).join('')+
+      `</table></div>`).join('');
+    return s+`<button class="a" onclick="sonucKaydet()">Sonuçları kaydet</button><button onclick="kuraKopyala()">Kurayı kopyala</button>`;
+  },
+  siralama(){
+    const t=sirali(),k=[];
+    t.forEach(x=>x.kon.forEach((p,i)=>k.push({n:S.teams[x.i].s[i],t:S.teams[x.i].n,p})));
+    k.sort((a,b)=>b.p-a.p);
+    return `<div class="k"><b>Takımlar</b><table><tr><th>#</th><th>Takım</th><th>Puan</th><th>Konuşmacı</th><th>1.lik</th></tr>`+
+      t.map((x,i)=>`<tr><td>${i+1}</td><td>${h(S.teams[x.i].n)}</td><td>${x.p}</td><td>${x.sp}</td><td>${x.bir}</td></tr>`).join('')+
+      `</table></div><div class="k"><b>Konuşmacılar</b><table><tr><th>#</th><th>Ad</th><th>Takım</th><th>Toplam</th></tr>`+
+      k.map((x,i)=>`<tr><td>${i+1}</td><td>${h(x.n)}</td><td>${h(x.t)}</td><td>${x.p}</td></tr>`).join('')+`</table></div>`;
+  },
+  break(){
+    if(!S.rounds.length||!S.rounds.every(bitti)) return '<div class="k">Önce tüm turların sonuçlarını giriniz.</div>';
+    const t=sirali();
+    return [[1,'Final'],[2,'Yarı final'],[4,'Çeyrek final']].filter(x=>x[0]*4<=t.length).map(([a,ad])=>{
+      let s=`<div class="k"><b>${ad} ile başlarsa (${a*4} takım)</b>`;
+      for(let i=0;i<a;i++) s+=`<p>Salon ${i+1}: `+[i,2*a-1-i,2*a+i,4*a-1-i].map(q=>(q+1)+'. '+h(S.teams[t[q].i].n)).join(' · ')+`</p>`;
+      return s+'</div>';
+    }).join('')+'<small>Pozisyonlar ayrıca kurayla belirlenir.</small>';
+  },
+  yedek(){
+    return `<div class="k"><small>Metni kopyalayıp saklayınız. Geri yüklemek için buraya yapıştırınız.</small>
+      <textarea id="yd">${h(JSON.stringify(S))}</textarea>
+      <button class="a" onclick="kopyala($('yd').value)">Kopyala</button>
+      <button onclick="geriYukle()">Geri yükle</button><button onclick="sifirla()">Sıfırla</button></div>`;
+  }
+};
+const AD={kayit:'Kayıt',turlar:'Turlar',siralama:'Sıralama',break:'Break',yedek:'Yedek'};
+function ciz(){
+  $('nav').innerHTML=Object.keys(AD).map(x=>`<button class="${x===sekme?'a':''}" onclick="sekme='${x}';ciz()">${AD[x]}</button>`).join('');
+  $('ana').innerHTML=EKRAN[sekme]();
+}
+ciz();
+</script>
+</body>
+</html>
