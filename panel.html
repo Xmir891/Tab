@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Münazara Tab</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,sans-serif;background:#f3f5f9;color:#1d2433}
+header{background:#22304f;color:#fff;padding:14px 16px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+header a{color:#cfdcff}
+nav{background:#fff;border-bottom:1px solid #d9dfea;padding:6px 10px;display:flex;flex-wrap:wrap;gap:4px}
+main{max-width:1000px;margin:auto;padding:12px}
+section{background:#fff;border:1px solid #dde3ed;border-radius:8px;padding:14px;margin:12px 0}
+h3{margin:0 0 10px}
+button{padding:9px 12px;margin:2px;border:0;border-radius:6px;background:#e3e8f2;color:#1d2433;font-size:15px;cursor:pointer}
+button.a{background:#2f5bd0;color:#fff}
+textarea,input[type=text]{width:100%;padding:8px;font:inherit;margin:4px 0 10px}
+textarea.b{height:170px}
+input[type=number]{width:62px;padding:7px;font-size:15px}
+select{padding:7px;font-size:15px}
+label.s{display:block;margin:6px 0}
+.kay{overflow-x:auto}
+table{border-collapse:collapse;width:100%}
+th,td{padding:8px;border-bottom:1px solid #e4e8f0;text-align:left;vertical-align:top}
+th{background:#f7f9fc}
+small{color:#5b667c}
+.r{color:#b3261e}
+</style>
+</head>
+<body>
+<header><b id="baslik"></b><span id="mod"></span></header>
+<nav id="nav"></nav>
+<main id="ana"></main>
+<script>
+// ---------- 1) VERİ ----------
+const KEY='bp-panel-v2', ESKI='bp-tab-v1';
+const POS=['HA','MA','HK','MK'], KAT=['Open','Çaylak'];
+const YON=location.hash==='#yonetim';
+window.addEventListener('hashchange',()=>location.reload());
+const bos=()=>({v:2,ad:'Münazara Turnuvası',salon:[],teams:[],juds:[],rounds:[],breaks:[],tabY:false,breakY:false});
+const gecerli=d=>!!d&&d.v===2&&['salon','teams','juds','rounds','breaks'].every(x=>Array.isArray(d[x]));
+const yeniKayit=(ad,el,kat)=>({ad,el,kat,konu:'',bilgi:'',kuraY:false,konuY:false,sonucY:false,rooms:[]});
+let S=yukle(), D=null, onizle=false, sekmeY='kayit', sekmeG='giris', secili=S.rounds.length-1;
+
+function yukle(){
+  try{const d=JSON.parse(localStorage.getItem(KEY)); if(gecerli(d)) return d;}catch(e){}
+  return bos();
+}
+function kaydet(){localStorage.setItem(KEY,JSON.stringify(S));}
+const $=id=>document.getElementById(id);
+const h=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const kk=s=>String(s||'').trim().toLocaleLowerCase('tr');
+const onTurlar=()=>S.rounds.filter(r=>!r.el);
+const bitti=r=>r.rooms.every(o=>r.el?o.gec:o.sc);
+function karistir(a){
+  a=[...a];
+  for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}
+  return a;
+}
+
+// ---------- 2) PUANLAMA ----------
+function puanlar(sc){
+  const t=sc.map(x=>x[0]+x[1]);
+  return t.map(v=>t.filter(w=>w<v).length);
+}
+function istatistik(){
+  const st=S.teams.map((t,i)=>({i,p:0,sp:0,bir:0,m:0,up:0,pos:[0,0,0,0],kon:[0,0]}));
+  for(const r of onTurlar()) for(const o of r.rooms){
+    const pu=o.sc?puanlar(o.sc):null;
+    o.t.forEach((t,k)=>{
+      const x=st[t];
+      x.pos[k]++;
+      if(o.up.includes(t)) x.up++;
+      if(!pu) return;
+      x.m++; x.p+=pu[k]; x.sp+=o.sc[k][0]+o.sc[k][1];
+      if(pu[k]===3) x.bir++;
+      x.kon[0]+=o.sc[k][0]; x.kon[1]+=o.sc[k][1];
+    });
+  }
+  return st;
+}
+function sirala(a,alanlar){
+  a.sort((x,y)=>{for(const k of alanlar) if(x[k]!==y[k]) return y[k]-x[k]; return 0;});
+  a.forEach((x,i)=>{x.sira=i&&alanlar.every(k=>x[k]===a[i-1][k])?a[i-1].sira:i+1;});
+  return a;
+}
+const takimTab=()=>sirala(istatistik(),['p','sp','bir']);
+function konusmaciTab(){
+  const l=[];
+  istatistik().forEach(x=>x.kon.forEach((p,i)=>l.push({n:S.teams[x.i].s[i],t:x.i,p,ort:x.m?(p/x.m).toFixed(2):'-'})));
+  return sirala(l,['p']);
+}
+
+// ---------- 3) KURA ----------
+function macar(a){
+  const n=a.length,m=a[0].length,u=Array(n+1).fill(0),v=Array(m+1).fill(0),p=Array(m+1).fill(0),w=Array(m+1).fill(0);
+  for(let i=1;i<=n;i++){
+    p[0]=i; let j0=0;
+    const mn=Array(m+1).fill(Infinity),us=Array(m+1).fill(false);
+    do{
+      us[j0]=true; const i0=p[j0]; let d=Infinity,j1=0;
+      for(let j=1;j<=m;j++) if(!us[j]){
+        const c=a[i0-1][j-1]-u[i0]-v[j];
+        if(c<mn[j]){mn[j]=c;w[j]=j0;}
+        if(mn[j]<d){d=mn[j];j1=j;}
+      }
+      for(let j=0;j<=m;j++){ if(us[j]){u[p[j]]+=d;v[j]-=d;} else mn[j]-=d; }
+      j0=j1;
+    }while(p[j0]);
+    do{const j1=w[j0];p[j0]=p[j1];j0=j1;}while(j0);
+  }
+  const r=Array(n);
+  for(let j=1;j<=m;j++) if(p[j]) r[p[j]-1]=j-1;
+  return r;
+}
+const yeniOda=t=>({v:'',t,up:[],j:[],sc:null,gec:null});
+function kura(){
+  const st=istatistik(),n=st.length,so=[...st].sort((a,b)=>b.p-a.p),yer=[];
+  for(let i=0;i<n;){
+    const lv=so[i].p; let j=i;
+    while(j<n&&so[j].p===lv) j++;
+    while((j-i)%4) j++;
+    const ok=new Set(so.slice(i,j).map(x=>x.p));
+    for(let r=i;r<j;r+=4) for(let k=0;k<4;k++) yer.push({oda:r/4,k,lv,ok});
+    i=j;
+  }
+  const T=karistir(st),Y=karistir(yer);
+  const at=macar(T.map(x=>Y.map(s=>s.ok.has(x.p)
+    ?Math.pow(x.pos[s.k]-Math.min(...x.pos),4)+(x.p<s.lv?x.up*1e5:0):1e9)));
+  const odalar=[];
+  for(let i=0;i<n/4;i++) odalar.push(yeniOda([0,0,0,0]));
+  T.forEach((x,q)=>{
+    const s=Y[at[q]];
+    odalar[s.oda].t[s.k]=x.i;
+    if(x.p<s.lv) odalar[s.oda].up.push(x.i);
+  });
+  return odalar;
+}
+function cakisma(q,o){
+  const k=kk(S.juds[q].k);
+  return !!k&&o.t.some(t=>kk(S.teams[t].k)===k);
+}
+function yerlestir(odalar){
+  const acik=S.rounds.filter(r=>!bitti(r)).flatMap(r=>r.rooms);
+  const doluSalon=new Set(acik.map(o=>o.v)), mesgul=new Set(acik.flatMap(o=>o.j));
+  const adlar=[...new Set([...S.salon,...Array.from({length:100},(_,i)=>'Salon '+(i+1))])]
+    .filter(x=>!doluSalon.has(x)).slice(0,odalar.length);
+  karistir(adlar).forEach((x,i)=>{odalar[i].v=x;});
+  const J=S.juds.map((_,q)=>q).filter(q=>!mesgul.has(q)),atandi=new Set();
+  const m=odalar.map(o=>[...J.map((q,i)=>(cakisma(q,o)?1e6:0)+i),...odalar.map(()=>1e5)]);
+  macar(m).forEach((c,r)=>{if(c<J.length){odalar[r].j.push(J[c]);atandi.add(J[c]);}});
+  J.forEach(q=>{
+    if(atandi.has(q)) return;
+    const o=odalar.filter(x=>!cakisma(q,x)).sort((a,b)=>a.j.length-b.j.length)[0];
+    if(o) o.j.push(q);
+  });
+  return odalar;
+}
+
+// ---------- 4) TUR VE BREAK İŞLEMLERİ ----------
+function turEkle(r,odalar){
+  r.rooms=yerlestir(odalar);
+  S.rounds.push(r); secili=S.rounds.length-1; kaydet(); ciz();
+}
+function yeniTur(){
+  const n=S.teams.length;
+  if(S.breaks.length) return alert('Break belirlendikten sonra ön tur eklenemez.');
+  if(n<4||n%4) return alert('Takım sayısı 4\'ün katı olmalıdır.');
+  if(!S.rounds.every(bitti)) return alert('Önce mevcut turun sonuçlarını giriniz.');
+  turEkle(yeniKayit('Tur '+(S.rounds.length+1),false,''),kura());
+}
+function turSil(){
+  if(!S.rounds.length) return;
+  const r=S.rounds[S.rounds.length-1];
+  if(!r.el&&S.breaks.length) return alert('Önce break listesini siliniz.');
+  if(!confirm(r.ad+' ve sonuçları silinsin mi?')) return;
+  S.rounds.pop(); secili=S.rounds.length-1; kaydet(); ciz();
+}
+function breakYap(){
+  if(S.breaks.length) return alert('Önce mevcut break listesini siliniz.');
+  if(!S.rounds.length||!S.rounds.every(bitti)) return alert('Önce tüm ön turların sonuçlarını giriniz.');
+  const t=takimTab(),alinan=new Set(),yeni=[],uyari=[];
+  for(let c=0;c<KAT.length;c++){
+    const n=Number($('b'+c).value);
+    if(!n) continue;
+    const aday=t.filter(x=>!alinan.has(x.i)&&(c===0||S.teams[x.i].c===1));
+    if(aday.length<n) return alert(KAT[c]+' için yeterli takım yok ('+aday.length+').');
+    if(aday[n]&&aday[n].sira===aday[n-1].sira) uyari.push(KAT[c]);
+    const ids=aday.slice(0,n).map(x=>x.i);
+    ids.forEach(i=>alinan.add(i));
+    yeni.push({kat:KAT[c],t:ids});
+  }
+  if(!yeni.length) return alert('En az bir kategori için takım sayısı seçiniz.');
+  if(uyari.length) alert('DİKKAT: '+uyari.join(', ')+' break sınırında tam eşitlik var. Listeyi kurallarınıza göre denetleyiniz.');
+  S.breaks=yeni; kaydet(); ciz();
+}
+function breakSil(){
+  if(S.rounds.some(r=>r.el)) return alert('Önce eleme turlarını siliniz.');
+  if(!confirm('Break listesi silinsin mi?')) return;
+  S.breaks=[]; S.breakY=false; kaydet(); ciz();
+}
+function elemeTuru(b){
+  const B=S.breaks[b],onceki=S.rounds.filter(r=>r.el&&r.kat===B.kat).pop(),l=[];
+  if(!onceki){
+    const a=B.t.length/4;
+    for(let i=0;i<a;i++) l.push([i,2*a-1-i,2*a+i,4*a-1-i].map(q=>B.t[q]));
+  }else{
+    const R=onceki.rooms,a=R.length;
+    if(!bitti(onceki)) return alert('Önce '+onceki.ad+' sonuçlarını giriniz.');
+    if(a===1) return alert(B.kat+' kategorisi tamamlandı.');
+    for(let i=0;i<a/2;i++) l.push([...R[i].gec,...R[a-1-i].gec]);
+  }
+  const ad={1:'Final',2:'Yarı Final',4:'Çeyrek Final',8:'Ön Çeyrek Final'}[l.length];
+  turEkle(yeniKayit((B.kat==='Open'?'':B.kat+' ')+ad,true,B.kat),l.map(t=>yeniOda(karistir(t))));
+}
+function sonucKaydet(){
+  const R=S.rounds[secili],yeni=[];
+  if(!R.el&&S.breaks.length) return alert('Break belirlendi. Sonucu değiştirmek için önce break listesini siliniz.');
+  if(R.el&&S.rounds.some((r,i)=>i>secili&&r.el&&r.kat===R.kat)) return alert('Sonraki eleme turu oluşturulmuş. Önce onu siliniz.');
+  for(let r=0;r<R.rooms.length;r++){
+    const o=R.rooms[r];
+    if(R.el){
+      const g=o.t.filter((t,k)=>$('g'+r+'_'+k).checked),gerek=R.rooms.length===1?1:2;
+      if(g.length&&g.length!==gerek) return alert(o.v+': '+gerek+' takım işaretlenmelidir.');
+      yeni.push(g.length?g:null);
+      continue;
+    }
+    const ham=[0,1,2,3].map(k=>[0,1].map(i=>$('p'+r+'_'+k+'_'+i).value.trim())),duz=ham.flat();
+    if(duz.every(x=>x==='')){yeni.push(null);continue;}
+    const sc=ham.map(x=>x.map(Number));
+    if(duz.some(x=>x==='')||sc.flat().some(x=>!Number.isInteger(x)||x<50||x>100))
+      return alert(o.v+': 8 puan da 50-100 arası tam sayı olmalıdır.');
+    if(new Set(sc.map(x=>x[0]+x[1])).size<4) return alert(o.v+': İki takımın toplamı eşit olamaz.');
+    yeni.push(sc);
+  }
+  R.rooms.forEach((o,r)=>{if(R.el) o.gec=yeni[r]; else o.sc=yeni[r];});
+  kaydet(); ciz(); alert('Sonuçlar kaydedildi.');
+}
+function alan(a,v){S.rounds[secili][a]=v;kaydet();}
+function salonAd(r,v){S.rounds[secili].rooms[r].v=v.trim()||'Salon '+(r+1);kaydet();}
+function juriTasi(q,r){
+  const R=S.rounds[secili].rooms;
+  R.forEach(o=>{o.j=o.j.filter(x=>x!==q);});
+  if(r!=='') R[Number(r)].j.push(q);
+  kaydet(); cizKoru();
+}
+function baskan(r,q){
+  const o=S.rounds[secili].rooms[r];
+  o.j=[q,...o.j.filter(x=>x!==q)];
+  kaydet(); cizKoru();
+}
+
+// ---------- 5) KAYIT, YEDEK, YAYIN ----------
+function kayitKaydet(){
+  const oku=id=>$(id).value.split('\n').map(x=>x.split(';').map(y=>y.trim())).filter(x=>x[0]);
+  const t=oku('tk'),j=oku('jr');
+  if(new Set(t.map(x=>kk(x[0]))).size!==t.length) return alert('Aynı adda iki takım var.');
+  if(S.rounds.length){
+    if(t.length!==S.teams.length||j.length<S.juds.length) return alert('Turlar başladı: takım sayısı değişemez, jüri silinemez. Yeni jüriyi en alta ekleyiniz.');
+    if(!confirm('Satırların sırasını değiştirmediyseniz Tamam\'a basınız.')) return;
+  }
+  S.ad=$('ta').value.trim()||'Münazara Turnuvası';
+  S.salon=$('sl').value.split('\n').map(x=>x.trim()).filter(Boolean);
+  S.teams=t.map(x=>({n:x[0],k:x[1]||'',s:[x[2]||'1. konuşmacı',x[3]||'2. konuşmacı'],c:/^[çc]/i.test(x[4]||'')?1:0}));
+  S.juds=j.map(x=>({n:x[0],k:x[1]||''}));
+  kaydet(); ciz(); alert(S.teams.length+' takım, '+S.juds.length+' jüri kaydedildi.');
+}
+function eskidenAl(){
+  let d=null;
+  try{d=JSON.parse(localStorage.getItem(ESKI));}catch(e){}
+  if(!d||!Array.isArray(d.teams)||!d.teams.length) return alert('Bu tarayıcıda eski sistemin kaydı bulunamadı.');
+  if(!confirm('Eski kayıtlar bu panele kopyalansın mı? Paneldeki mevcut veriler silinir, eski sistem değişmez.')) return;
+  S={...bos(),ad:S.ad,salon:S.salon,teams:d.teams.map(t=>({n:t.n,k:t.k,s:t.s,c:0})),juds:d.juds||[],
+    rounds:(d.rounds||[]).map((r,i)=>({...yeniKayit('Tur '+(i+1),false,''),
+      rooms:r.rooms.map((o,q)=>({v:'Salon '+(q+1),t:o.t,up:o.up,j:o.j,sc:o.sc,gec:null}))}))};
+  secili=S.rounds.length-1; kaydet(); ciz();
+}
+function yayinVerisi(){
+  return {yayin:2,ad:S.ad,tarih:new Date().toLocaleString('tr-TR'),teams:S.teams,juds:S.juds,
+    rounds:S.rounds.filter(r=>r.kuraY||r.konuY||r.sonucY).map(r=>({
+      ad:r.ad,el:r.el,konu:r.konuY?r.konu:'',bilgi:r.konuY?r.bilgi:'',sonuc:r.sonucY,
+      rooms:(r.kuraY||r.sonucY?r.rooms:[]).map(o=>({v:o.v,t:o.t,j:o.j,
+        pu:r.sonucY&&o.sc?puanlar(o.sc):null,gec:r.sonucY?o.gec:null}))
+        .sort((a,b)=>a.v.localeCompare(b.v,'tr',{numeric:true}))})),
+    breaks:S.breakY?S.breaks:[],
+    takim:S.tabY?takimTab().map(x=>({i:x.i,sira:x.sira,p:x.p,sp:x.sp,bir:x.bir})):null,
+    kon:S.tabY?konusmaciTab():null};
+}
+function kopyala(t){
+  const elle=()=>prompt('Kopyalayınız:',t);
+  if(navigator.clipboard) navigator.clipboard.writeText(t).then(()=>alert('Kopyalandı.')).catch(elle);
+  else elle();
+}
+function kuraKopyala(){
+  const R=S.rounds[secili];
+  kopyala(S.ad+' - '+R.ad+'\n'+R.rooms.map(o=>'\n'+o.v+'\n'+o.t.map((t,k)=>POS[k]+': '+S.teams[t].n).join('\n')+
+    '\nJüri: '+(o.j.map((q,i)=>S.juds[q].n+(i?'':' (başkan)')).join(', ')||'ATANMADI')).join('\n'));
+}
+function geriYukle(){
+  let d=null;
+  try{d=JSON.parse($('yd').value);}catch(e){}
+  if(!gecerli(d)) return alert('Yedek metni geçersiz.');
+  if(!confirm('Mevcut veriler değiştirilsin mi?')) return;
+  S=d; secili=S.rounds.length-1; kaydet(); ciz();
+}
+function sifirla(){
+  if(!confirm('Paneldeki tüm veriler silinsin mi?')) return;
+  S=bos(); secili=-1; kaydet(); ciz();
+}
+
+// ---------- 6) ORTAK GÖRÜNÜM ----------
+const kart=(b,i)=>`<section><h3>${b}</h3>${i}</section>`;
+const tablo=(b,s)=>`<div class="kay"><table><tr>${b.map(x=>`<th>${x}</th>`).join('')}</tr>${s.map(r=>`<tr>${r.map(x=>`<td>${x}</td>`).join('')}</tr>`).join('')}</table></div>`;
+const YOK='<section>Henüz yayımlanmadı.</section>';
+const kutu=(deger,islem,ad)=>`<label class="s"><input type="checkbox" ${deger?'checked':''} onchange="${islem}"> ${ad}</label>`;
+const takimAd=(V,i)=>`${h(V.teams[i].n)}<br><small>${h(V.teams[i].k)}${V.teams[i].c?' · Çaylak':''}</small>`;
+const takimTablo=(V,l)=>tablo(['#','Takım','Puan','Konuşmacı puanı','Birincilik'],l.map(x=>[x.sira,takimAd(V,x.i),x.p,x.sp,x.bir]));
+const konTablo=(V,l)=>tablo(['#','Konuşmacı','Takım','Toplam','Ortalama'],l.map(x=>[x.sira,h(x.n),takimAd(V,x.t),x.p,x.ort]));
+const breakKart=(V,b)=>kart(h(b.kat)+' Break',tablo(['Sıra','Takım'],b.t.map((t,i)=>[i+1,takimAd(V,t)])));
+const konuYaz=r=>r.konu?`<p><b>${h(r.konu)}</b></p>${r.bilgi?`<p><small>${h(r.bilgi)}</small></p>`:''}`:'';
+
+// ---------- 7) HERKESE AÇIK EKRANLAR ----------
+const kuraTablo=r=>tablo(['Salon',...POS,'Jüri'],r.rooms.map(o=>[h(o.v),...o.t.map(t=>takimAd(D,t)),
+  o.j.map((q,i)=>h(D.juds[q].n)+(i?'':' (başkan)')).join('<br>')||'-']));
+const GENEL={
+  giris(){
+    const r=D.rounds[D.rounds.length-1];
+    return kart(h(D.ad),`<small>Son güncelleme: ${h(D.tarih)}</small>`)+
+      (r?kart(h(r.ad),konuYaz(r)+(r.rooms.length?kuraTablo(r):'')):YOK);
+  },
+  kura(){return D.rounds.filter(r=>r.rooms.length).reverse().map(r=>kart(h(r.ad),kuraTablo(r))).join('')||YOK;},
+  sonuc(){
+    return D.rounds.filter(r=>r.sonuc).reverse().map(r=>kart(h(r.ad),tablo(['Salon',...POS],r.rooms.map(o=>[h(o.v),
+      ...o.t.map((t,k)=>takimAd(D,t)+'<br><b>'+(o.pu?(4-o.pu[k])+'. ('+o.pu[k]+' puan)':
+        o.gec?(o.gec.includes(t)?(o.gec.length===1?'Kazanan':'Tur atladı'):'-'):'Bekleniyor')+'</b>')])))).join('')||YOK;
+  },
+  konu(){
+    return D.rounds.filter(r=>r.konu).map(r=>{
+      const l=r.rooms.filter(o=>o.pu);
+      return kart(h(r.ad),konuYaz(r)+(l.length?tablo(POS.map(x=>x+' ort. puan'),
+        [POS.map((_,k)=>(l.reduce((a,o)=>a+o.pu[k],0)/l.length).toFixed(2))]):''));
+    }).join('')||YOK;
+  },
+  takim(){return D.takim?kart('Takım Sıralaması',takimTablo(D,D.takim)):YOK;},
+  kon(){return D.kon?kart('Konuşmacı Sıralaması',konTablo(D,D.kon)):YOK;},
+  brk(){return D.breaks.map(b=>breakKart(D,b)).join('')||YOK;},
+  kisi(){
+    return kart('Takımlar',tablo(['Takım','Konuşmacılar'],D.teams.map((t,i)=>[takimAd(D,i),h(t.s.join(', '))])))+
+      kart('Jüriler',tablo(['Ad','Kurum'],D.juds.map(j=>[h(j.n),h(j.k)])));
+  }
+};
+const AD_G={giris:'Ana Sayfa',kura:'Kura',sonuc:'Sonuçlar',konu:'Konular',takim:'Takım Tab',kon:'Konuşmacı Tab',brk:'Break',kisi:'Katılımcılar'};
+
+// ---------- 8) YÖNETİM EKRANLARI ----------
+function juriSatir(q,r){
+  const R=S.rounds[secili].rooms,o=r===''?null:R[r];
+  return `<label class="s">${h(S.juds[q].n)}${o&&o.j[0]===q?' <b>(başkan)</b>':''}${o&&cakisma(q,o)?' <b class="r">kurum çakışması</b>':''}
+    <select onchange="juriTasi(${q},this.value)"><option value="">Boşta</option>${R.map((x,i)=>`<option value="${i}" ${i===r?'selected':''}>${h(x.v)}</option>`).join('')}</select>
+    ${o&&o.j[0]!==q?`<button onclick="baskan(${r},${q})">Başkan yap</button>`:''}</label>`;
+}
+const YONETIM={
+  kayit(){
+    const t=S.teams.map(x=>[x.n,x.k,...x.s,KAT[x.c]].join('; ')).join('\n');
+    const j=S.juds.map(x=>[x.n,x.k].join('; ')).join('\n');
+    return kart('Turnuva',`<input type="text" id="ta" value="${h(S.ad)}"><button onclick="eskidenAl()">Eski sistemden aktar</button>`)+
+      kart('Takımlar',`<small>Takım; Kurum; 1. konuşmacı; 2. konuşmacı; Open veya Çaylak</small><textarea class="b" id="tk">${h(t)}</textarea>`)+
+      kart('Jüriler',`<small>Ad; Kurum (en deneyimli en üstte)</small><textarea class="b" id="jr">${h(j)}</textarea>`)+
+      kart('Salonlar',`<small>Her satıra bir salon adı (isteğe bağlı)</small><textarea id="sl">${h(S.salon.join('\n'))}</textarea>`)+
+      `<button class="a" onclick="kayitKaydet()">Kaydet</button>`;
+  },
+  turlar(){
+    let s=S.rounds.map((r,i)=>`<button class="${i===secili?'a':''}" onclick="secili=${i};ciz()">${h(r.ad)}</button>`).join('')+
+      '<br><button onclick="yeniTur()">+ Ön tur</button>'+
+      S.breaks.map((b,i)=>`<button onclick="elemeTuru(${i})">+ ${h(b.kat)} eleme turu</button>`).join('')+
+      '<button onclick="turSil()">Son turu sil</button>';
+    const R=S.rounds[secili];
+    if(!R) return s;
+    s+=kart(h(R.ad),`<label>Konu<textarea id="kn" onchange="alan('konu',this.value)">${h(R.konu)}</textarea></label>
+      <label>Bilgi slaytı<textarea id="bl" onchange="alan('bilgi',this.value)">${h(R.bilgi)}</textarea></label>`+
+      kutu(R.kuraY,"alan('kuraY',this.checked)",'Kurayı yayına ekle')+
+      kutu(R.konuY,"alan('konuY',this.checked)",'Konuyu yayına ekle')+
+      kutu(R.sonucY,"alan('sonucY',this.checked)",'Sonuçları yayına ekle'));
+    s+=R.rooms.map((o,r)=>kart(h(o.v),`<input type="text" id="v${r}" value="${h(o.v)}" onchange="salonAd(${r},this.value)">`+
+      tablo(['','Takım',R.el?(R.rooms.length===1?'Kazanan':'Tur atlayan'):'Konuşmacı puanları'],o.t.map((t,k)=>[POS[k],
+        takimAd(S,t)+(o.up.includes(t)?' ↑':'')+`<br><small>${h(S.teams[t].s.join(' / '))}</small>`,
+        R.el?`<input type="checkbox" id="g${r}_${k}" ${o.gec&&o.gec.includes(t)?'checked':''}>`:
+          [0,1].map(i=>`<input type="number" id="p${r}_${k}_${i}" value="${o.sc?o.sc[k][i]:''}">`).join(' ')]))+
+      (o.j.map(q=>juriSatir(q,r)).join('')||'<p class="r">Jüri atanmadı.</p>'))).join('');
+    const atanan=new Set(R.rooms.flatMap(o=>o.j)),bosta=S.juds.map((_,q)=>q).filter(q=>!atanan.has(q));
+    if(bosta.length) s+=kart('Bu turda boştaki jüriler',bosta.map(q=>juriSatir(q,'')).join(''));
+    return s+'<button class="a" onclick="sonucKaydet()">Sonuçları kaydet</button><button onclick="kuraKopyala()">Kurayı kopyala</button>';
+  },
+  takim(){
+    const l=takimTab();
+    return kart('Takım Sıralaması',takimTablo(S,l))+
+      kart('Pozisyon Dağılımı',tablo(['Takım',...POS],l.map(x=>[h(S.teams[x.i].n),...x.pos])));
+  },
+  kon(){return kart('Konuşmacı Sıralaması',konTablo(S,konusmaciTab()));},
+  brk(){
+    if(S.breaks.length) return S.breaks.map(b=>breakKart(S,b)).join('')+'<button onclick="breakSil()">Break listesini sil</button>';
+    return kart('Break belirle',KAT.map((k,c)=>`<label class="s">${k}: <select id="b${c}">${[0,4,8,16,32].map(n=>`<option value="${n}">${n?n+' takım':'Yok'}</option>`).join('')}</select></label>`).join('')+
+      '<p><small>Open break yapan çaylak takım, Çaylak break listesine alınmaz.</small></p><button class="a" onclick="breakYap()">Break listesini oluştur</button>');
+  },
+  yayin(){
+    return kart('Yayın',kutu(S.tabY,'S.tabY=this.checked;kaydet()','Takım ve konuşmacı sıralamasını yayına ekle')+
+      kutu(S.breakY,'S.breakY=this.checked;kaydet()','Break listesini yayına ekle')+
+      '<button class="a" onclick="kopyala(JSON.stringify(yayinVerisi()))">veri.json içeriğini kopyala</button><button onclick="onizleme()">Önizle</button>')+
+      kart('Yedek',`<p class="r">Yedek, yayımlanmamış bilgileri de içerir. GitHub'a yüklemeyiniz.</p><textarea class="b" id="yd">${h(JSON.stringify(S))}</textarea>
+      <button onclick="kopyala($('yd').value)">Yedeği kopyala</button><button onclick="geriYukle()">Geri yükle</button><button onclick="sifirla()">Sıfırla</button>`);
+  }
+};
+const AD_Y={kayit:'Kayıt',turlar:'Turlar',takim:'Takım Tab',kon:'Konuşmacı Tab',brk:'Break',yayin:'Yayın ve Yedek'};
+
+// ---------- 9) ÇİZİM ----------
+function onizleme(){onizle=!onizle; if(onizle) D=yayinVerisi(); ciz();}
+function sekmeSec(x){if(YON&&!onizle) sekmeY=x; else sekmeG=x; ciz();}
+function ciz(){
+  const y=YON&&!onizle,E=y?YONETIM:GENEL,A=y?AD_Y:AD_G,x=y?sekmeY:sekmeG;
+  $('baslik').textContent=y?S.ad+' · Yönetim':(D?D.ad:'Münazara Tab');
+  $('mod').innerHTML=onizle?'<button onclick="onizleme()">Yönetime dön</button>':
+    YON?'<a href="#">Herkese açık sayfa</a>':'<a href="#yonetim">Yönetim</a>';
+  if(!y&&!D){
+    $('nav').innerHTML='';
+    $('ana').innerHTML='<section>Henüz yayımlanmış veri yok.</section>';
+    return;
+  }
+  $('nav').innerHTML=Object.keys(A).map(k=>`<button class="${k===x?'a':''}" onclick="sekmeSec('${k}')">${A[k]}</button>`).join('');
+  $('ana').innerHTML=E[x]();
+}
+function cizKoru(){
+  const d={};
+  document.querySelectorAll('#ana input[id],#ana textarea[id]').forEach(e=>{d[e.id]=[e.value,e.checked];});
+  ciz();
+  Object.keys(d).forEach(i=>{const e=$(i); if(e){e.value=d[i][0]; if(e.type==='checkbox') e.checked=d[i][1];}});
+}
+if(YON) ciz();
+else fetch('veri.json?t='+Date.now()).then(r=>{if(!r.ok) throw 0; return r.json();})
+  .then(d=>{if(d&&d.yayin===2) D=d; ciz();}).catch(()=>ciz());
+</script>
+</body>
+</html>
